@@ -38,10 +38,16 @@ namespace ApiInventario.Controllers
         {
             try
             {
-                if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuarioId) || usuarioId <= 0)
+                if (!int.TryParse(
+                    User.FindFirstValue(ClaimTypes.NameIdentifier),
+                    out var usuarioId) || usuarioId <= 0)
+                {
                     return Challenge();
+                }
+
                 var result = await _movimientoService.CreateAsync(dto, usuarioId);
-                return CreatedAtAction(nameof(GetAll), new { id = result.Id }, result);
+
+                return StatusCode(StatusCodes.Status201Created, result);
             }
             catch (DbUpdateConcurrencyException)
             {

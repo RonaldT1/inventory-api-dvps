@@ -1,10 +1,11 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 
 namespace ApiInventario.DTOs.Movimiento
 {
     public class MovimientoCreateDto
     {
-        [Required]
+        [Range(1, int.MaxValue, ErrorMessage = "El ID del producto debe ser mayor a 0.")]
         public int ProductoId { get; set; }
 
         [Required]

@@ -1,8 +1,10 @@
+
 using ApiInventario.Exceptions;
 using ApiInventario.Data;
 using ApiInventario.DTOs.Producto;
 using ApiInventario.Models;
 using Microsoft.EntityFrameworkCore;
+using ApiInventario.DTOs.Common;
 
 namespace ApiInventario.Services
 {
@@ -21,6 +23,93 @@ namespace ApiInventario.Services
                 .Include(p => p.Categoria)
                 .Select(p => MapToResponse(p))
                 .ToListAsync();
+        }
+
+        public async Task<PagedResponseDto<ProductoResponseDto>> GetPagedAsync(
+            ProductoQueryDto filtros)
+        {
+            // Consulta inicial: incluir productos activos e inactivos.
+            var query = _context.Productos
+                .AsNoTracking()
+                .AsQueryable();
+
+            // Aplicar búsqueda por nombre o código.
+            if (!string.IsNullOrWhiteSpace(filtros.Search))
+            {
+                var search = filtros.Search.Trim().ToLower();
+
+                query = query.Where(p =>
+                    p.Nombre.ToLower().Contains(search) ||
+                    p.Codigo.ToLower().Contains(search)
+                );
+            }
+
+            // Filtrar por categoría cuando se proporcione.
+            if (filtros.CategoriaId.HasValue)
+            {
+                query = query.Where(p =>
+                    p.CategoriaId == filtros.CategoriaId.Value
+                );
+            }
+
+            // Filtrar por estado, incluyendo false.
+            if (filtros.IsActive.HasValue)
+            {
+                query = query.Where(p =>
+                    p.IsActive == filtros.IsActive.Value
+                );
+            }
+
+            // Contar los registros después de aplicar todos los filtros.
+            var totalItems = await query.CountAsync();
+
+            // Calcular el total de páginas.
+            var totalPages = (int)Math.Ceiling(
+                totalItems / (double)filtros.PageSize
+            );
+
+            // Calcular el desplazamiento evitando desbordamientos.
+            var skip = (long)(filtros.Page - 1) * filtros.PageSize;
+
+            List<ProductoResponseDto> items;
+
+            if (skip > int.MaxValue)
+            {
+                items = new List<ProductoResponseDto>();
+            }
+            else
+            {
+                // Ordenar por nombre y después por ID.
+                items = await query
+                    .OrderBy(p => p.Nombre)
+                    .ThenBy(p => p.Id)
+                    .Skip((int)skip)
+                    .Take(filtros.PageSize)
+                    .Select(p => new ProductoResponseDto
+                    {
+                        Id = p.Id,
+                        Nombre = p.Nombre,
+                        Descripcion = p.Descripcion,
+                        Codigo = p.Codigo,
+                        Precio = p.Precio,
+                        StockActual = p.StockActual,
+                        CategoriaId = p.CategoriaId,
+                        CategoriaNombre = p.Categoria.Nombre,
+                        IsActive = p.IsActive,
+                        CreatedAt = p.CreatedAt
+                    })
+                    .ToListAsync();
+            }
+
+            // Construir la respuesta paginada.
+            return new PagedResponseDto<ProductoResponseDto>
+            {
+                Items = items,
+                Page = filtros.Page,
+                PageSize = filtros.PageSize,
+                TotalItems = totalItems,
+                TotalPages = totalPages
+            };
         }
 
         public async Task<ProductoResponseDto?> GetByIdAsync(int id)
@@ -55,7 +144,7 @@ namespace ApiInventario.Services
                 Descripcion = dto.Descripcion?.Trim(),
                 Codigo = dto.Codigo.Trim(),
                 Precio = dto.Precio,
-                StockActual = 0, 
+                StockActual = 0,
                 CategoriaId = dto.CategoriaId
             };
 
